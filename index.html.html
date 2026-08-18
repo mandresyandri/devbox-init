@@ -1,0 +1,568 @@
+<title>start.sh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root {
+  --paper:      #F4F7F7;
+  --surface:    #FFFFFF;
+  --surface-2:  #EDF2F2;
+  --ink:        #17212A;
+  --ink-soft:   #4C5D68;
+  --ink-faint:  #7E8F99;
+  --rule:       #D9E3E4;
+  --rule-soft:  #E7EDEE;
+  --accent:     #0B6E74;
+  --accent-ink: #06484D;
+  --accent-bg:  #E0EFEF;
+  --ok:         #2E6F4E;
+  --warn:       #8A6210;
+  --crit:       #9C3A2E;
+  --shadow:     0 1px 2px rgba(23,33,42,.05), 0 8px 24px -16px rgba(23,33,42,.25);
+
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:      #0F1519;
+    --surface:    #151D22;
+    --surface-2:  #1B252B;
+    --ink:        #E3ECEE;
+    --ink-soft:   #9FB2B9;
+    --ink-faint:  #6E838C;
+    --rule:       #24313A;
+    --rule-soft:  #1C262C;
+    --accent:     #5CC9CD;
+    --accent-ink: #8FDDE0;
+    --accent-bg:  #123037;
+    --ok:         #6FBF8E;
+    --warn:       #D6A548;
+    --crit:       #E2796A;
+    --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper:      #0F1519;
+  --surface:    #151D22;
+  --surface-2:  #1B252B;
+  --ink:        #E3ECEE;
+  --ink-soft:   #9FB2B9;
+  --ink-faint:  #6E838C;
+  --rule:       #24313A;
+  --rule-soft:  #1C262C;
+  --accent:     #5CC9CD;
+  --accent-ink: #8FDDE0;
+  --accent-bg:  #123037;
+  --ok:         #6FBF8E;
+  --warn:       #D6A548;
+  --crit:       #E2796A;
+  --shadow:     0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 28px 96px;
+}
+
+/* ---------- en-tête ---------- */
+
+.masthead {
+  padding: 72px 0 40px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 18px;
+}
+
+h1 {
+  font-family: var(--mono);
+  font-size: clamp(2.6rem, 7vw, 4.2rem);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1;
+  margin: 0 0 22px;
+  text-wrap: balance;
+}
+
+.lede {
+  font-size: 1.2rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  max-width: 60ch;
+  margin: 0 0 32px;
+}
+
+.lede strong { color: var(--ink); font-weight: 600; }
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.facts > span { padding-right: 18px; margin-right: 18px; border-right: 1px solid var(--rule); }
+.facts > span:last-child { border-right: 0; }
+.facts b { color: var(--ink); font-weight: 500; }
+
+/* ---------- tableau de bord ---------- */
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  margin: 40px 0 0;
+}
+
+.cell { background: var(--surface); padding: 16px 18px; }
+
+.cell .k {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  display: block;
+  margin-bottom: 6px;
+}
+
+.cell .v {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- corps ---------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 48px;
+  margin-top: 56px;
+}
+
+@media (min-width: 1020px) {
+  .layout { grid-template-columns: 190px minmax(0, 1fr); gap: 64px; align-items: start; }
+  nav.toc { position: sticky; top: 32px; }
+}
+
+nav.toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  counter-reset: toc;
+}
+
+nav.toc li { counter-increment: toc; margin-bottom: 10px; }
+
+nav.toc a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  border-left: 2px solid transparent;
+  padding-left: 10px;
+  margin-left: -12px;
+}
+
+nav.toc a::before { content: counter(toc); color: var(--ink-faint); }
+nav.toc a:hover { color: var(--accent); border-left-color: var(--accent); }
+nav.toc a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+section { margin-bottom: 68px; scroll-margin-top: 24px; }
+section:last-child { margin-bottom: 0; }
+
+h2 {
+  font-family: var(--mono);
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: baseline;
+}
+
+h2::before {
+  content: attr(data-n);
+  color: var(--accent);
+  font-size: .82em;
+  font-weight: 500;
+}
+
+h3 {
+  font-family: var(--mono);
+  font-size: .95rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--ink-soft);
+  margin: 34px 0 14px;
+}
+
+p { max-width: 66ch; margin: 0 0 16px; }
+p.tight { margin-bottom: 10px; }
+
+/* ---------- code ---------- */
+
+pre {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  padding: 16px 20px;
+  margin: 0 0 20px;
+  overflow-x: auto;
+  color: var(--ink);
+}
+
+pre .c { color: var(--ink-faint); }
+pre .p { color: var(--accent); }
+pre .hl { color: var(--accent-ink); font-weight: 600; }
+
+code {
+  font-family: var(--mono);
+  font-size: .88em;
+  background: var(--surface-2);
+  border: 1px solid var(--rule-soft);
+  padding: .08em .36em;
+  border-radius: 2px;
+  overflow-wrap: anywhere;
+}
+
+pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+
+/* ---------- tableaux ---------- */
+
+.tw { overflow-x: auto; margin: 0 0 22px; border: 1px solid var(--rule); background: var(--surface); }
+
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-family: var(--mono); }
+
+th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 10.5px;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--rule);
+  white-space: nowrap;
+}
+
+td {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+  color: var(--ink-soft);
+}
+
+tr:last-child td { border-bottom: 0; }
+td.key { color: var(--ink); font-weight: 500; white-space: nowrap; }
+td.prose { font-family: var(--serif); font-size: 15px; line-height: 1.5; }
+
+/* ---------- encadré ---------- */
+
+.note {
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--warn);
+  background: var(--surface);
+  padding: 14px 18px;
+  margin: 0 0 22px;
+}
+
+.note p { margin: 0; font-size: 15.5px; color: var(--ink-soft); max-width: none; }
+.note b { color: var(--ink); font-weight: 600; }
+
+/* ---------- liste de garanties ---------- */
+
+.grants { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin-bottom: 22px; }
+.grant { background: var(--surface); padding: 15px 18px; }
+
+.grant h4 {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+
+.grant p { margin: 0; font-size: 15.5px; color: var(--ink-soft); max-width: none; }
+
+/* ---------- arborescence ---------- */
+
+.tree { font-family: var(--mono); font-size: 13.5px; line-height: 1.8; }
+.tree .dim { color: var(--ink-faint); }
+.tree .mark { color: var(--accent); font-weight: 500; }
+
+footer {
+  margin-top: 72px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">Manuel · code-server</p>
+  <h1>start.sh</h1>
+  <p class="lede">
+    Un seul script, relançable à volonté, qui installe <strong>uv, Python, Node.js,
+    GitHub CLI et le CLI Hugging Face</strong> puis configure git —
+    <strong>sans jamais utiliser sudo</strong> ni toucher au système.
+  </p>
+  <div class="facts">
+    <span>version <b>2.0.0</b></span>
+    <span><b>566</b> lignes</span>
+    <span>Ubuntu <b>24.04</b> · x86_64</span>
+    <span>installe dans <b>~/.local</b></span>
+  </div>
+</header>
+
+<div class="board">
+  <div class="cell"><span class="k">uv</span><span class="v">0.12.5</span></div>
+  <div class="cell"><span class="k">Python</span><span class="v">3.14.7</span></div>
+  <div class="cell"><span class="k">Node</span><span class="v">24.19.0</span></div>
+  <div class="cell"><span class="k">npm</span><span class="v">11.17.0</span></div>
+  <div class="cell"><span class="k">gh</span><span class="v">2.97.0</span></div>
+  <div class="cell"><span class="k">hf</span><span class="v">1.27.0</span></div>
+  <div class="cell"><span class="k">git</span><span class="v">2.43.0</span></div>
+</div>
+
+<div class="layout">
+
+<nav class="toc" aria-label="Sommaire">
+  <ol>
+    <li><a href="#contraintes">Contraintes</a></li>
+    <li><a href="#usage">Utilisation</a></li>
+    <li><a href="#arbo">Arborescence</a></li>
+    <li><a href="#shell">Environnement</a></li>
+    <li><a href="#garanties">Garanties</a></li>
+    <li><a href="#git">Réglages git</a></li>
+    <li><a href="#manuel">À faire soi-même</a></li>
+    <li><a href="#depannage">Dépannage</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<section id="contraintes">
+  <h2 data-n="1">Contraintes de l'environnement</h2>
+  <p>Ces cinq contraintes expliquent la quasi-totalité des choix techniques du script.
+  Elles ont été relevées sur la machine, pas supposées.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Contrainte</th><th>Conséquence</th></tr></thead>
+    <tbody>
+      <tr><td class="key">Aucun sudo</td><td class="prose">Rien ne passe par <code>apt</code> ; tout va dans <code>~/.local</code></td></tr>
+      <tr><td class="key">HOME=/config</td><td class="prose">Seul emplacement persistant et inscriptible du conteneur</td></tr>
+      <tr><td class="key">xz absent</td><td class="prose">Node est récupéré en <code>.tar.gz</code>, jamais en <code>.tar.xz</code></td></tr>
+      <tr><td class="key">python3 absent</td><td class="prose">Python est fourni par uv, pas par le système</td></tr>
+      <tr><td class="key">.bashrc sort tôt</td><td class="prose">L'environnement passe aussi par <code>~/.profile</code> — voir §4</td></tr>
+    </tbody>
+  </table></div>
+  <p>Outils présents à l'origine et utilisés comme socle : <code>curl</code>, <code>tar</code>,
+  <code>gzip</code>, <code>git</code>, <code>jq</code>, <code>sha256sum</code>. Le script
+  s'arrête immédiatement si l'un d'eux manque.</p>
+</section>
+
+<section id="usage">
+  <h2 data-n="2">Utilisation</h2>
+<pre><code><span class="p">$</span> ./start.sh                    <span class="c"># installe ou met à jour tout</span>
+<span class="p">$</span> ./start.sh --list             <span class="c"># état des lieux, n'installe rien</span>
+<span class="p">$</span> ./start.sh node gh            <span class="c"># ne traite que ces composants</span>
+<span class="p">$</span> ./start.sh --force hf         <span class="c"># reconstruit le venv du CLI HF</span>
+<span class="p">$</span> ./start.sh --help             <span class="c"># aide complète</span></code></pre>
+
+  <h3>Composants</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Nom</th><th>Contenu</th></tr></thead>
+    <tbody>
+      <tr><td class="key">uv</td><td class="prose">Gestionnaire de paquets Python d'Astral</td></tr>
+      <tr><td class="key">python</td><td class="prose">Interpréteur Python géré par uv</td></tr>
+      <tr><td class="key">node</td><td class="prose">Node.js + npm, tarball officiel, checksum vérifié</td></tr>
+      <tr><td class="key">gh</td><td class="prose">GitHub CLI, release officielle, checksum vérifié</td></tr>
+      <tr><td class="key">hf</td><td class="prose">CLI Hugging Face, isolé dans son propre venv</td></tr>
+      <tr><td class="key">git</td><td class="prose">Identité et réglages git</td></tr>
+    </tbody>
+  </table></div>
+  <p class="tight">Sans argument, tous les composants sont traités.</p>
+
+  <h3>Options</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Option</th><th>Effet</th></tr></thead>
+    <tbody>
+      <tr><td class="key">-f, --force</td><td class="prose">Réinstalle même si le composant est déjà présent</td></tr>
+      <tr><td class="key">-l, --list</td><td class="prose">Affiche l'état de chaque composant et sort</td></tr>
+      <tr><td class="key">-q, --quiet</td><td class="prose">N'affiche que les avertissements et les erreurs</td></tr>
+      <tr><td class="key">-h, --help</td><td class="prose">Aide</td></tr>
+      <tr><td class="key">-V, --version</td><td class="prose">Version du script</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Variables d'environnement</h3>
+  <div class="tw"><table>
+    <thead><tr><th>Variable</th><th>Défaut</th><th>Rôle</th></tr></thead>
+    <tbody>
+      <tr><td class="key">PREFIX</td><td>$HOME/.local</td><td class="prose">Racine d'installation</td></tr>
+      <tr><td class="key">NPM_PREFIX</td><td>$PREFIX/npm-global</td><td class="prose">Paquets npm globaux</td></tr>
+      <tr><td class="key">NODE_CHANNEL</td><td>lts</td><td class="prose"><code>lts</code>, <code>latest</code>, ou une version exacte</td></tr>
+      <tr><td class="key">GH_CHANNEL</td><td>latest</td><td class="prose"><code>latest</code> ou une version exacte</td></tr>
+      <tr><td class="key">GIT_USER_NAME</td><td>—</td><td class="prose">Nom pour git ; vide = réglage inchangé</td></tr>
+      <tr><td class="key">GIT_USER_EMAIL</td><td>préconfiguré</td><td class="prose">Email pour git</td></tr>
+    </tbody>
+  </table></div>
+<pre><code><span class="p">$</span> NODE_CHANNEL=latest ./start.sh node      <span class="c"># Node dernière version</span>
+<span class="p">$</span> PREFIX=/config/opt ./start.sh            <span class="c"># installer ailleurs</span></code></pre>
+</section>
+
+<section id="arbo">
+  <h2 data-n="3">Où atterrissent les fichiers</h2>
+<pre class="tree"><code>~/.local/
+├── bin/                      <span class="dim">uv, uvx, gh, hf — déjà dans le PATH</span>
+├── opt/
+│   ├── node-v24.19.0/        <span class="dim">Node décompressé, une version à la fois</span>
+│   ├── <span class="mark">node-current -> …</span>     <span class="dim">lien stable, cible du PATH</span>
+│   └── gh-2.97.0/
+├── <span class="mark">npm-global/</span>               <span class="dim">paquets `npm i -g` — hors de l'arbre Node</span>
+├── share/start-sh/env.sh     <span class="dim">environnement shell généré</span>
+└── state/start-sh/*.log      <span class="dim">journaux, 10 derniers conservés</span></code></pre>
+  <p>Les deux lignes en évidence portent une décision. <code>npm-global</code> est
+  <em>délibérément hors</em> de l'arborescence Node : les paquets globaux survivent ainsi
+  aux montées de version. Et <code>node-current</code> permet au PATH de rester valide
+  d'une version à l'autre, sans réécriture.</p>
+</section>
+
+<section id="shell">
+  <h2 data-n="4">Environnement shell</h2>
+  <p>Le script écrit <code>~/.local/share/start-sh/env.sh</code>, puis accroche une ligne
+  de <code>source</code> dans <code>~/.bashrc</code> <em>et</em> <code>~/.profile</code>,
+  entre deux marqueurs :</p>
+<pre><code><span class="c"># >>> start.sh env >>></span>
+[ -f "$HOME/.local/share/start-sh/env.sh" ] &amp;&amp; . "$HOME/.local/share/start-sh/env.sh"
+<span class="c"># &lt;&lt;&lt; start.sh env &lt;&lt;&lt;</span></code></pre>
+  <p>Pourquoi les deux fichiers : le <code>~/.bashrc</code> d'Ubuntu commence par
+  <code>[ -z "$PS1" ] &amp;&amp; return</code>. Tout ce qui est ajouté en fin de fichier est donc
+  ignoré par les shells <em>non interactifs</em> — scripts, <code>ssh hôte cmd</code>,
+  tâches CI. Passer aussi par <code>~/.profile</code> couvre les shells de login.</p>
+  <p><code>env.sh</code> définit <code>NODE_HOME</code>, <code>NPM_CONFIG_PREFIX</code>,
+  <code>HF_XET_HIGH_PERFORMANCE</code>, et complète le PATH via une fonction qui évite
+  les doublons dans les shells imbriqués.</p>
+  <div class="note"><p><b>Le bloc entre marqueurs est réécrit à chaque exécution.</b>
+  Ne le modifie pas à la main : place tes propres lignes en dehors des marqueurs.</p></div>
+</section>
+
+<section id="garanties">
+  <h2 data-n="5">Garanties</h2>
+  <div class="grants">
+    <div class="grant"><h4>Idempotent</h4><p>Relançable indéfiniment sans dérive : un seul bloc géré par fichier rc, une seule entrée par clé git, et les anciennes versions de Node et gh sont purgées à chaque mise à jour.</p></div>
+    <div class="grant"><h4>Intégrité vérifiée</h4><p>Node et gh sont contrôlés au SHA256 contre leurs manifestes officiels. Un checksum invalide interrompt le script — il n'y a pas de contournement.</p></div>
+    <div class="grant"><h4>Code de sortie fiable</h4><p><code>0</code> en cas de succès, <code>1</code> sur erreur. Utilisable tel quel dans une chaîne CI.</p></div>
+    <div class="grant"><h4>Journalisé</h4><p>Chaque exécution écrit dans <code>~/.local/state/start-sh/&lt;horodatage&gt;.log</code>. Les dix derniers journaux sont conservés.</p></div>
+    <div class="grant"><h4>Sans effet de bord système</h4><p>Aucune écriture hors de <code>$HOME</code>, aucun appel à sudo, aucun paquet système modifié.</p></div>
+  </div>
+</section>
+
+<section id="git">
+  <h2 data-n="6">Réglages git appliqués</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Clé</th><th>Valeur</th><th>Raison</th></tr></thead>
+    <tbody>
+      <tr><td class="key">user.email / user.name</td><td>via variables</td><td class="prose">Identité des commits</td></tr>
+      <tr><td class="key">init.defaultBranch</td><td>main</td><td class="prose">Évite l'avertissement à chaque <code>git init</code></td></tr>
+      <tr><td class="key">pull.rebase</td><td>true</td><td class="prose">Historique linéaire</td></tr>
+      <tr><td class="key">rebase.autoStash</td><td>true</td><td class="prose">Rebase sans stash manuel</td></tr>
+      <tr><td class="key">push.autoSetupRemote</td><td>true</td><td class="prose"><code>git push</code> seul suffit sur une branche neuve</td></tr>
+      <tr><td class="key">diff.colorMoved</td><td>zebra</td><td class="prose">Distingue le code déplacé du code modifié</td></tr>
+      <tr><td class="key">core.editor</td><td>code-server --wait</td><td class="prose">Messages de commit dans l'éditeur</td></tr>
+      <tr><td class="key">safe.directory</td><td>$HOME/workspace</td><td class="prose">Portée limitée au répertoire de travail</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="manuel">
+  <h2 data-n="7">À faire soi-même</h2>
+  <p>Le script s'arrête là : ces trois étapes engagent tes comptes et demandent une saisie
+  interactive.</p>
+<pre><code><span class="p">$</span> git config --global user.name <span class="hl">"Ton Nom"</span>
+<span class="p">$</span> gh auth login <span class="c">&amp;&amp;</span> gh auth setup-git
+<span class="p">$</span> hf auth login</code></pre>
+  <p>Le nom git peut aussi passer par le script :
+  <code>GIT_USER_NAME="Ton Nom" ./start.sh git</code>.</p>
+</section>
+
+<section id="depannage">
+  <h2 data-n="8">Dépannage</h2>
+  <div class="tw"><table>
+    <thead><tr><th>Symptôme</th><th>Cause et remède</th></tr></thead>
+    <tbody>
+      <tr><td class="key">command not found</td><td class="prose">Le shell courant a un PATH obsolète → <code>source ~/.bashrc</code></td></tr>
+      <tr><td class="key">Introuvable dans un script</td><td class="prose">Shell non interactif : l'invoquer avec <code>bash -l</code>, ou utiliser un chemin absolu</td></tr>
+      <tr><td class="key">CHECKSUM INVALIDE</td><td class="prose">Téléchargement corrompu ou altéré. Relancer ; si ça persiste, ne pas contourner</td></tr>
+      <tr><td class="key">Composant figé</td><td class="prose"><code>./start.sh --force &lt;composant&gt;</code></td></tr>
+      <tr><td class="key">Vérifier l'installé</td><td class="prose"><code>./start.sh --list</code></td></tr>
+      <tr><td class="key">Relire une exécution</td><td class="prose"><code>ls -t ~/.local/state/start-sh/</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Bon à savoir</h3>
+  <p class="tight">La commande Hugging Face s'appelle <code>hf</code> ;
+  <code>huggingface-cli</code> est l'ancien nom, déprécié. De même,
+  <code>HF_HUB_ENABLE_HF_TRANSFER</code> est dépréciée et provoque un avertissement à
+  chaque appel — le script utilise <code>HF_XET_HIGH_PERFORMANCE</code> à la place.</p>
+  <p>Le CLI Hugging Face vit dans un venv isolé créé par <code>uv tool</code> : il ne
+  pollue jamais l'environnement Python d'un projet.</p>
+</section>
+
+<footer>start.sh 2.0.0 · manuel · ~/.local/state/start-sh/ pour les journaux</footer>
+
+</main>
+</div>
+</div>
