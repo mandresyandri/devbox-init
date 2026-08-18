@@ -3,7 +3,11 @@
 Provisionnement de l'environnement de développement de ce conteneur code-server.
 Un seul script, relançable à volonté, qui installe **uv (+ Python), Node.js, GitHub CLI,
 Hugging Face CLI** et configure git — le tout **sans sudo**.
+Pré-requis : 
 
+```bash
+chmod +x ./start.sh # permettre l'exécution du script dans le terminal
+```
 ```bash
 ./start.sh
 source ~/.bashrc
