@@ -202,7 +202,7 @@ mkdir -p "$LOG_DIR" "$BIN_DIR" "$OPT_DIR"
 if [[ $LIST_ONLY -eq 0 && -z "${_START_SH_TEE:-}" ]]; then
     LOG_FILE="$LOG_DIR/$(date +%Y%m%d-%H%M%S).log"
     # On ne garde que les 10 dernières exécutions.
-    ls -1t "$LOG_DIR"/*.log 2>/dev/null | tail -n +11 | xargs -r rm -f
+    ls -1t "$LOG_DIR"/*.log 2>/dev/null | tail -n +11 | xargs -r rm -f || true
     export _START_SH_TEE=1 _START_SH_LOG="$LOG_FILE"
     [[ -t 1 ]] && export _START_SH_COLOR=1
     bash "$0" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"} 2>&1 | tee -a "$LOG_FILE"
