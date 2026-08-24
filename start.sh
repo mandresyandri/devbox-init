@@ -3,7 +3,8 @@
 # start.sh — provisionnement de l'environnement de dev (userland, sans sudo)
 #
 # Cible   : Ubuntu 24.04 en conteneur code-server (user "abc", HOME=/config)
-# Installe: uv (+ Python), Node.js LTS (+ npm), GitHub CLI, Hugging Face CLI, config git
+# Installe: uv (+ Python), Node.js LTS (+ npm), GitHub CLI, Hugging Face CLI,
+#           llama.cpp, pi-coding-agent, config git
 #
 # Tout vit sous ~/.local — aucun droit root n'est nécessaire et le système n'est
 # jamais modifié. Le script est idempotent et relançable à l'identique.
@@ -36,11 +37,17 @@ NODE_CHANNEL="${NODE_CHANNEL:-lts}"
 # Version de gh : "latest" (défaut) ou une version exacte ("2.97.0").
 GH_CHANNEL="${GH_CHANNEL:-latest}"
 
+# Version de llama.cpp : "latest" (défaut) ou un tag exact ("b10612").
+# Note : le tag marqué "latest" par l'API GitHub (ex: v0.2.0) n'embarque pas
+# toujours de binaires — "latest" cherche donc la release la plus récente qui
+# expose un tarball ubuntu-$ARCH, pas forcément celle que l'API nomme ainsi.
+LLAMA_CHANNEL="${LLAMA_CHANNEL:-latest}"
+
 # Identité git — laisser vide pour ne pas toucher au réglage existant.
 GIT_USER_NAME="${GIT_USER_NAME:-}"
 GIT_USER_EMAIL="${GIT_USER_EMAIL:-mandresy.andriantsoanavalona@gmail.com}"
 
-ALL_COMPONENTS=(uv python node gh hf git)
+ALL_COMPONENTS=(uv python node gh hf llama pi git)
 
 # ---------------------------------------------------------------------------
 # Affichage
@@ -74,6 +81,8 @@ COMPOSANTS
     node     Node.js + npm (tarball officiel, checksum vérifié)
     gh       GitHub CLI (release officielle, checksum vérifié)
     hf       Hugging Face CLI, isolé dans son propre venv
+    llama    llama.cpp (llama-server, llama-cli, ...) — binaires officiels
+    pi       pi-coding-agent (CLI d'agent de codage IA, via npm)
     git      identité et réglages git
 
     Sans argument, tous les composants sont traités.
@@ -90,6 +99,7 @@ VARIABLES D'ENVIRONNEMENT
     NPM_PREFIX      paquets npm globaux             (défaut: \$PREFIX/npm-global)
     NODE_CHANNEL    lts | latest | X.Y.Z            (défaut: lts)
     GH_CHANNEL      latest | X.Y.Z                  (défaut: latest)
+    LLAMA_CHANNEL   latest | bNNNNN                 (défaut: latest)
     GIT_USER_NAME   nom pour git                    (défaut: inchangé)
     GIT_USER_EMAIL  email pour git
 
@@ -98,6 +108,7 @@ EXEMPLES
     ./start.sh --list                   # état des lieux
     NODE_CHANNEL=latest ./start.sh node # Node dernière version
     ./start.sh --force hf               # reconstruire le venv du CLI HF
+    ./start.sh llama pi                 # llama.cpp + pi-coding-agent
 EOF
 }
 
@@ -189,6 +200,11 @@ if { wanted python || wanted hf; } && ! wanted uv && ! have uv; then
     die "les composants 'python' et 'hf' nécessitent uv — ajoute 'uv' ou lance sans argument"
 fi
 
+# pi-coding-agent s'installe via npm : il dépend de node.
+if wanted pi && ! wanted node && ! have node; then
+    die "le composant 'pi' nécessite node — ajoute 'node' ou lance sans argument"
+fi
+
 # ---------------------------------------------------------------------------
 # Journalisation
 # ---------------------------------------------------------------------------
@@ -236,7 +252,7 @@ have sudo && sudo -n true 2>/dev/null \
     && ok "sudo disponible (non utilisé : tout reste en userland)" \
     || skip "pas de sudo — installation userland sous $PREFIX"
 
-export PATH="$BIN_DIR:$OPT_DIR/node-current/bin:$NPM_PREFIX/bin:$PATH"
+export PATH="$BIN_DIR:$OPT_DIR/node-current/bin:$OPT_DIR/llama-current:$NPM_PREFIX/bin:$PATH"
 
 # ---------------------------------------------------------------------------
 # Mode --list
@@ -253,6 +269,8 @@ if [[ $LIST_ONLY -eq 1 ]]; then
             node)   have node   && v="$(node --version)"                         || v="" ;;
             gh)     have gh     && v="$(gh --version | head -1 | awk '{print $3}')" || v="" ;;
             hf)     have hf     && v="$(hf version 2>/dev/null | tail -1 | sed 's/.*=//')" || v="" ;;
+            llama)  have llama-server && v="$(llama-server --version 2>&1 | head -1 | awk '{print $2}')" || v="" ;;
+            pi)     have pi     && v="$(pi --version 2>/dev/null)"                         || v="" ;;
             git)    v="$(git config --global user.email 2>/dev/null || true)" ;;
         esac
         if [[ -n "$v" ]]; then
@@ -286,6 +304,7 @@ cat > "$ENV_FILE" <<'EOF'
 
 export NODE_HOME="$HOME/.local/opt/node-current"
 export NPM_CONFIG_PREFIX="$HOME/.local/npm-global"
+export LLAMA_HOME="$HOME/.local/opt/llama-current"
 
 # Xet : transferts Hugging Face haute performance.
 # (Remplace HF_HUB_ENABLE_HF_TRANSFER, dépréciée et bruyante.)
@@ -300,6 +319,7 @@ _start_sh_path_add() {
 }
 _start_sh_path_add "$NPM_CONFIG_PREFIX/bin"
 _start_sh_path_add "$NODE_HOME/bin"
+_start_sh_path_add "$LLAMA_HOME"
 _start_sh_path_add "$HOME/.local/bin"
 export PATH
 unset -f _start_sh_path_add
@@ -497,6 +517,131 @@ if wanted hf; then
 fi
 
 # ---------------------------------------------------------------------------
+# llama.cpp
+# ---------------------------------------------------------------------------
+# Binaires officiels (llama-server, llama-cli, ...) publiés sur GitHub. Pas de
+# manifeste de checksums séparé comme pour Node/gh : on vérifie le tarball via
+# le champ "digest" que l'API GitHub renvoie pour chaque asset.
+
+if wanted llama; then
+    log "llama.cpp ($LLAMA_CHANNEL)"
+
+    if [[ "$LLAMA_CHANNEL" == "latest" ]]; then
+        LLAMA_JSON="$(fetch "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15" \
+            | jq -c --arg pat "bin-ubuntu-${NODE_ARCH}\\.tar\\.gz\$" \
+                '[.[] | select([.assets[].name] | any(test($pat)))][0] // empty')"
+    else
+        LLAMA_TAG="${LLAMA_CHANNEL#b}"
+        LLAMA_JSON="$(fetch "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/b${LLAMA_TAG}")"
+    fi
+    [[ -n "$LLAMA_JSON" && "$LLAMA_JSON" != "null" ]] \
+        || die "aucune release llama.cpp avec binaire ubuntu-$NODE_ARCH trouvée ($LLAMA_CHANNEL)"
+
+    LLAMA_VERSION="$(jq -r '.tag_name' <<<"$LLAMA_JSON")"
+    LLAMA_ASSET="llama-${LLAMA_VERSION}-bin-ubuntu-${NODE_ARCH}.tar.gz"
+    LLAMA_URL="$(jq -r --arg n "$LLAMA_ASSET" '.assets[] | select(.name == $n) | .browser_download_url' <<<"$LLAMA_JSON")"
+    LLAMA_DIGEST="$(jq -r --arg n "$LLAMA_ASSET" '.assets[] | select(.name == $n) | .digest // empty' <<<"$LLAMA_JSON")"
+    [[ -n "$LLAMA_URL" ]] || die "asset $LLAMA_ASSET introuvable dans la release $LLAMA_VERSION"
+
+    LLAMA_DIR="$OPT_DIR/llama-$LLAMA_VERSION"
+    LLAMA_LINK="$OPT_DIR/llama-current"
+
+    if [[ $FORCE -eq 1 || ! -x "$LLAMA_DIR/llama-server" ]]; then
+        TMP="$(tmpdir)/llama"; mkdir -p "$TMP"
+
+        log "téléchargement de $LLAMA_ASSET"
+        fetch "$LLAMA_URL" > "$TMP/$LLAMA_ASSET"
+
+        if [[ -n "$LLAMA_DIGEST" ]]; then
+            printf '%s  %s\n' "${LLAMA_DIGEST#sha256:}" "$LLAMA_ASSET" > "$TMP/expected.txt"
+            ( cd "$TMP" && sha256sum -c expected.txt >/dev/null 2>&1 ) \
+                || die "CHECKSUM INVALIDE pour $LLAMA_ASSET — téléchargement corrompu ou altéré, abandon"
+            ok "checksum vérifié"
+        else
+            warn "digest indisponible pour $LLAMA_ASSET — intégrité non vérifiée"
+        fi
+
+        rm -rf "$LLAMA_DIR"; mkdir -p "$LLAMA_DIR"
+        tar -xzf "$TMP/$LLAMA_ASSET" -C "$LLAMA_DIR" --strip-components=1
+        rm -rf "$TMP"
+        ok "extrait dans $LLAMA_DIR"
+    else
+        skip "$LLAMA_VERSION déjà installé"
+    fi
+
+    ln -sfn "$LLAMA_DIR" "$LLAMA_LINK"
+
+    for old in "$OPT_DIR"/llama-b*; do
+        [[ -d "$old" && "$old" != "$LLAMA_DIR" ]] && { rm -rf "$old"; skip "ancienne version supprimée : $(basename "$old")"; }
+    done
+
+    # Ce conteneur n'a ni libgomp1 (dépendance OpenMP de gcc) ni apt/sudo pour
+    # l'installer. On récupère alors le .deb officiel Ubuntu (SHA256 vérifié
+    # depuis l'index de paquets signé) et on ne copie QUE le .so à côté des
+    # binaires llama : leur RPATH ($ORIGIN) le trouve sans toucher au PATH ni
+    # à LD_LIBRARY_PATH, et sans rien installer sur le système.
+    if have dpkg-deb && [[ ! -f "$LLAMA_LINK/libgomp.so.1" ]] \
+        && ldd "$LLAMA_LINK/llama-server" 2>/dev/null | grep -q 'libgomp\.so\.1 => not found'; then
+        log "libgomp1 (dépendance manquante de llama.cpp)"
+        UBUNTU_CODENAME="$(. /etc/os-release; echo "$VERSION_CODENAME")"
+        case "$GH_ARCH" in
+            amd64) DEB_MIRROR="http://archive.ubuntu.com/ubuntu" ;;
+            *)     DEB_MIRROR="http://ports.ubuntu.com/ubuntu-ports" ;;
+        esac
+        TMP="$(tmpdir)/libgomp"; mkdir -p "$TMP"
+
+        if fetch "$DEB_MIRROR/dists/$UBUNTU_CODENAME/main/binary-$GH_ARCH/Packages.gz" > "$TMP/Packages.gz" 2>/dev/null \
+            && gunzip -c "$TMP/Packages.gz" > "$TMP/Packages" 2>/dev/null; then
+            LIBGOMP_META="$(awk '/^Package: libgomp1$/{f=1} f{print} f&&/^$/{exit}' "$TMP/Packages")"
+            DEB_PATH="$(awk '/^Filename: /{print $2}' <<<"$LIBGOMP_META")"
+            DEB_SHA256="$(awk '/^SHA256: /{print $2}' <<<"$LIBGOMP_META")"
+        fi
+
+        if [[ -n "${DEB_PATH:-}" && -n "${DEB_SHA256:-}" ]]; then
+            fetch "$DEB_MIRROR/$DEB_PATH" > "$TMP/libgomp1.deb"
+            if printf '%s  libgomp1.deb\n' "$DEB_SHA256" | ( cd "$TMP" && sha256sum -c - >/dev/null 2>&1 ); then
+                dpkg-deb -x "$TMP/libgomp1.deb" "$TMP/extracted"
+                LIBGOMP_SO="$(find "$TMP/extracted" -name 'libgomp.so.1*' -type f | head -1)"
+                if [[ -n "$LIBGOMP_SO" ]]; then
+                    cp -f "$LIBGOMP_SO" "$LLAMA_LINK/libgomp.so.1"
+                    ok "libgomp.so.1 vendorisé depuis le paquet Ubuntu officiel (checksum vérifié)"
+                else
+                    warn "libgomp.so.1 absent du paquet téléchargé — llama-server risque de ne pas démarrer"
+                fi
+            else
+                warn "checksum invalide pour libgomp1.deb — non installé, llama-server risque de ne pas démarrer"
+            fi
+        else
+            warn "paquet libgomp1 introuvable pour $UBUNTU_CODENAME/$GH_ARCH — llama-server risque de ne pas démarrer"
+        fi
+        rm -rf "$TMP"
+    fi
+
+    hash -r
+    ok "installé : $LLAMA_VERSION ($LLAMA_LINK)"
+fi
+
+# ---------------------------------------------------------------------------
+# pi-coding-agent
+# ---------------------------------------------------------------------------
+# CLI d'agent de codage IA (earendil-works/pi), distribué comme paquet npm.
+# Installé en global dans NPM_PREFIX, au même titre que tout autre paquet npm
+# global — aucun venv ni gestionnaire dédié nécessaire.
+
+if wanted pi; then
+    log "pi-coding-agent"
+    if [[ $FORCE -eq 1 ]] || ! have pi; then
+        npm install --global --ignore-scripts @earendil-works/pi-coding-agent >/dev/null
+        hash -r
+        have pi || die "pi introuvable après installation"
+        ok "installé : $(pi --version 2>/dev/null)"
+    else
+        npm install --global --ignore-scripts @earendil-works/pi-coding-agent >/dev/null 2>&1 || true
+        skip "déjà présent : $(pi --version 2>/dev/null)"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 # git
 # ---------------------------------------------------------------------------
 
@@ -549,6 +694,8 @@ printf '  %-8s %s\n' node   "$(node --version 2>/dev/null || echo '—')"
 printf '  %-8s %s\n' npm    "$(npm --version 2>/dev/null || echo '—')"
 printf '  %-8s %s\n' gh     "$(gh --version 2>/dev/null | head -1 | awk '{print $3}' || echo '—')"
 printf '  %-8s %s\n' hf     "$(hf version 2>/dev/null | tail -1 | sed 's/.*=//' || echo '—')"
+printf '  %-8s %s\n' llama  "$(llama-server --version 2>&1 | head -1 | awk '{print $2}' || echo '—')"
+printf '  %-8s %s\n' pi     "$(pi --version 2>/dev/null || echo '—')"
 printf '  %-8s %s\n' git    "$(git --version | awk '{print $3}')"
 
 if [[ ${#WARNINGS[@]} -gt 0 ]]; then
