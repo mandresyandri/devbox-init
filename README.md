@@ -22,19 +22,13 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 
 ## Lancer ta machine dans Coolify
 
-1. *New Resource → Docker Compose Empty*, puis colle [`docker-compose.yml`](docker-compose.yml).
-2. Dans *Environment Variables*, seul `PASSWORD` est indispensable :
-
-   | Variable | Rôle |
-   |---|---|
-   | `PASSWORD` | mot de passe de la page code-server |
-   | `DEVBOX_SHELL` | `bash` (défaut) ou `zsh` |
-   | `SUDO_PASSWORD` | *(optionnel)* active `sudo` dans le terminal |
-   | `DOTFILES_REPO` | *(optionnel)* repo de dotfiles, voir plus bas |
-   | `GH_TOKEN` / `HF_TOKEN` | *(optionnel)* tokens, si tu préfères ça à `devbox-login` |
-   | `GIT_USER_NAME` / `GIT_USER_EMAIL` | *(optionnel)* sinon déduits du compte GitHub (email *noreply*) |
-
-3. *Deploy*, puis ouvre le domaine généré par Coolify.
+1. *New Resource → Docker Compose*, colle [`docker-compose.yml`](docker-compose.yml),
+   puis *Deploy*. **Rien à remplir.**
+2. Comme avec le modèle « Code Server » de Coolify, le **mot de passe** de la page et
+   celui de **sudo** sont générés au premier déploiement. Tu les trouves dans
+   *Service configuration* (bouton copier, œil pour afficher). Pour en changer,
+   modifie la valeur et redéploie. Ton navigateur peut retenir celui de la page.
+3. Ouvre le domaine généré par Coolify et colle le mot de passe.
 4. Dans le terminal, **une seule fois** :
 
    ```bash
@@ -51,6 +45,27 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 
 Les messages de démarrage apparaissent dans les logs du conteneur, préfixés par
 `[devbox]` : ils disent notamment si GitHub et Hugging Face sont connectés.
+
+### Variables optionnelles
+
+Dans *Environment Variables*, si tu en as besoin :
+
+| Variable | Rôle |
+|---|---|
+| `DEVBOX_SHELL` | `bash` (défaut) ou `zsh` |
+| `GH_TOKEN` / `HF_TOKEN` | tokens, si tu préfères ça à `devbox-login` |
+| `GIT_USER_NAME` / `GIT_USER_EMAIL` | sinon déduits du compte GitHub (email *noreply*) |
+| `DOTFILES_REPO` / `DOTFILES_BRANCH` | repo de dotfiles, voir plus bas |
+
+### Tu as déjà une ressource « Code Server » de Coolify ?
+
+Pas besoin d'en recréer une : dans la ressource, *Edit Compose File*, remplace la ligne
+`image:` par `image: ghcr.io/mandresyandri/devbox:latest`, puis redéploie. Tu gardes
+ton domaine, tes mots de passe et ton volume.
+
+Si tu avais lancé l'ancien `start.sh` dans ce volume, retire de `~/.bashrc` et
+`~/.profile` le bloc entre `# >>> start.sh env >>>` et `# <<< start.sh env <<<` :
+sinon les anciennes versions de Node, gh, etc. passent avant celles de l'image.
 
 ## Tes configs : le repo dotfiles (optionnel)
 
