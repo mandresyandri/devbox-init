@@ -1,9 +1,10 @@
 # devbox-init
 
 Ta machine de dev perso, dans un conteneur sur ton serveur Coolify. Elle démarre
-avec les outils déjà installés, **GitHub déjà connecté** et **tes configs déjà
-appliquées** (dotfiles, shell, VS Code). Tu y travailles depuis le navigateur
-(code-server) ou depuis VS Code sur ton Mac (SSH), et tu y clones ce que tu veux.
+avec les outils déjà installés ; tu te connectes à GitHub et Hugging Face **une seule
+fois** (`devbox-login`) et tout reste en place. Tu y travailles **dans le navigateur**
+(code-server, c'est-à-dire VS Code dans une page web), depuis n'importe quel ordinateur,
+et tu y clones ce que tu veux.
 
 ## Ce qu'il y a dedans
 
@@ -14,32 +15,48 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 - **Outils :** uv + Python, Node.js LTS + npm, GitHub CLI, Hugging Face CLI (`hf`),
   llama.cpp (`llama-server`, `llama-cli`…), pi, git-lfs, build-essential, zsh, tmux,
   vim, nano, htop, rsync.
-- **git :** connecté à GitHub par `GH_TOKEN`, identité déduite de ton compte, réglages
-  pratiques (`pull.rebase`, `push.autoSetupRemote`, `init.defaultBranch main`…).
-- **Accès :** code-server sur le port 8443 (domaine Coolify), SSH sur le port 2222.
+- **git :** passe par `gh` pour s'authentifier (pas de mot de passe à taper), identité
+  déduite de ton compte GitHub, réglages pratiques (`pull.rebase`,
+  `push.autoSetupRemote`, `init.defaultBranch main`…).
+- **Accès :** dans le navigateur, sur le domaine que Coolify génère (code-server, port 8443).
 
 ## Lancer ta machine dans Coolify
 
 1. *New Resource → Docker Compose Empty*, puis colle [`docker-compose.yml`](docker-compose.yml).
-2. Dans *Environment Variables*, renseigne :
+2. Dans *Environment Variables*, seul `PASSWORD` est indispensable :
 
    | Variable | Rôle |
    |---|---|
    | `PASSWORD` | mot de passe de la page code-server |
-   | `GH_TOKEN` | token GitHub *fine-grained* : git et `gh` marchent sans login |
-   | `DOTFILES_REPO` | ton repo de dotfiles (`owner/repo` ou URL), voir plus bas |
    | `DEVBOX_SHELL` | `bash` (défaut) ou `zsh` |
-   | `HF_TOKEN` | *(optionnel)* token Hugging Face |
    | `SUDO_PASSWORD` | *(optionnel)* active `sudo` dans le terminal |
+   | `DOTFILES_REPO` | *(optionnel)* repo de dotfiles, voir plus bas |
+   | `GH_TOKEN` / `HF_TOKEN` | *(optionnel)* tokens, si tu préfères ça à `devbox-login` |
    | `GIT_USER_NAME` / `GIT_USER_EMAIL` | *(optionnel)* sinon déduits du compte GitHub (email *noreply*) |
-   | `SSH_AUTHORIZED_KEYS` | *(optionnel)* clés publiques en plus de celles de ton compte GitHub |
-   | `DEVBOX_SSH` | `false` pour couper SSH |
 
 3. *Deploy*, puis ouvre le domaine généré par Coolify.
+4. Dans le terminal, **une seule fois** :
 
-Les messages de démarrage apparaissent dans les logs du conteneur, préfixés par `[devbox]`.
+   ```bash
+   devbox-login
+   ```
 
-## Tes configs : le repo dotfiles
+   - **GitHub** : un code s'affiche, tu le valides sur github.com, pas de token à créer.
+     git et `gh` marchent ensuite sans rien demander, et ton nom/email git sont réglés.
+   - **Hugging Face** : la commande propose `hf auth login` (là, HF demande un token,
+     à coller une fois).
+
+   Les connexions sont gardées dans ton home : elles survivent aux redémarrages et aux
+   mises à jour de l'image.
+
+Les messages de démarrage apparaissent dans les logs du conteneur, préfixés par
+`[devbox]` : ils disent notamment si GitHub et Hugging Face sont connectés.
+
+## Tes configs : le repo dotfiles (optionnel)
+
+Pas nécessaire au quotidien : ton home est persistant, donc ce que tu configures dans
+la devbox (`~/.bashrc`, alias, extensions…) y reste. Un repo dotfiles sert à
+**retrouver ta config si tu repars de zéro** (nouveau serveur, deuxième devbox).
 
 Comme dans GitHub Codespaces : `DOTFILES_REPO` est cloné dans `~/.dotfiles` et mis à
 jour à chaque démarrage. Quand son contenu change :
@@ -62,49 +79,27 @@ dotfiles/
 ```
 
 Les extensions viennent d'[Open VSX](https://open-vsx.org) : quelques extensions
-Microsoft (Pylance, Copilot…) n'y sont pas. Côté VS Code desktop en SSH, ce sont tes
-réglages synchronisés habituels qui s'appliquent.
-
-## Se connecter depuis VS Code sur ton Mac (SSH)
-
-Le conteneur accepte en SSH (port 2222, utilisateur `abc`, clé uniquement) **les clés
-publiques de ton compte GitHub** et celles de `SSH_AUTHORIZED_KEYS`.
-
-1. Crée une clé sur ton Mac (`ssh-keygen -t ed25519`) et ajoute la partie publique à ton
-   compte GitHub (*Settings → SSH and GPG keys*), puis redémarre la ressource.
-2. Dans `~/.ssh/config` sur ton Mac :
-
-   ```
-   Host devbox
-       HostName <IP réelle du serveur, ou son nom Tailscale>
-       Port 2222
-       User abc
-   ```
-
-3. VS Code → *Remote-SSH: Connect to Host… → devbox*.
-
-Le domaine passe par Cloudflare, qui ne laisse pas passer SSH : utilise l'IP réelle
-du serveur (port 2222 ouvert) ou, mieux, Tailscale.
-
-La devbox a aussi **sa propre clé SSH** (`~/.ssh/id_ed25519`, créée au premier
-démarrage, affichée dans les logs) pour aller vers tes autres serveurs.
+Microsoft (Pylance, Copilot…) n'y sont pas.
 
 ## Ce qui est persistant
 
-Tout `/config`, ton home : projets (`~/workspace`), dotfiles, `~/.gitconfig`, clés SSH,
-extensions et réglages code-server, et ce que tu installes toi-même (`npm i -g`,
-`uv tool install`, `uv python install`). Les outils de l'image, eux, sont remplacés à
-chaque mise à jour.
+Tout `/config`, ton home : projets (`~/workspace`), connexions GitHub et Hugging Face,
+`~/.gitconfig`, dotfiles, extensions et réglages code-server, et ce que tu
+installes toi-même (`npm i -g`, `uv tool install`, `uv python install`). Les outils de
+l'image, eux, sont remplacés à chaque mise à jour.
 
-## Le token GitHub
+## Variante : des tokens au lieu de `devbox-login`
 
-Crée-le dans *GitHub → Settings → Developer settings → Fine-grained tokens*.
-Droits utiles : *Contents* (lecture/écriture), *Pull requests*, *Issues*, *Metadata*
-(et *Workflows* si tu modifies des GitHub Actions). Choisis une date d'expiration :
-quand il expire, les logs le signalent et il suffit de le remplacer dans Coolify.
+Si tu préfères ne rien taper dans la devbox (par exemple pour en recréer une souvent),
+tu peux fournir les connexions en variables Coolify :
 
-Il n'est **jamais** mis dans l'image : il n'existe que dans les variables de la
-ressource Coolify.
+- `GH_TOKEN` : token GitHub *fine-grained* (*Settings → Developer settings →
+  Fine-grained tokens*), avec les droits *Contents* (lecture/écriture), *Pull requests*,
+  *Issues*, *Metadata* (et *Workflows* si tu modifies des GitHub Actions) ;
+- `HF_TOKEN` : token Hugging Face.
+
+Un token fourni en variable passe avant la connexion faite avec `devbox-login`. Il n'est
+**jamais** mis dans l'image : il n'existe que dans les variables de la ressource Coolify.
 
 ## Construire l'image à la main
 
