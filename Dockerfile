@@ -4,12 +4,13 @@
 #
 # Image code-server (linuxserver) avec, déjà installés :
 #   uv + Python, Node.js (LTS), GitHub CLI, Hugging Face CLI, llama.cpp, pi.
-# Au démarrage : GitHub branché (GH_TOKEN), tes dotfiles appliqués,
-# tes réglages et extensions VS Code installés, accès SSH pour VS Code desktop.
+# On l'utilise dans le navigateur. Connexion GitHub / Hugging Face une seule
+# fois avec `devbox-login` (gardée dans le home). Au démarrage : dotfiles
+# appliqués, réglages et extensions VS Code installés (si DOTFILES_REPO).
 #
 # Tout est installé HORS de /config (le volume persistant de linuxserver),
 # sinon le volume masquerait les outils. /config est ton « home » : projets,
-# dotfiles, réglages, extensions, clés SSH.
+# connexions, réglages, extensions.
 
 FROM lscr.io/linuxserver/code-server:latest
 
@@ -27,10 +28,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl git git-lfs gnupg htop jq less \
-      libgomp1 nano openssh-client openssh-server rsync tmux unzip vim wget \
+      libgomp1 nano openssh-client rsync tmux unzip vim wget \
       xz-utils zip zsh \
- && rm -rf /var/lib/apt/lists/* \
- && rm -f /etc/ssh/ssh_host_*
+ && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
 # GitHub CLI — dépôt apt officiel (paquets signés)
@@ -113,8 +113,8 @@ RUN if [ "$INSTALL_PI" = "true" ]; then \
 # ---------------------------------------------------------------------------
 # git : réglages système + GitHub branché via gh
 # ---------------------------------------------------------------------------
-# `gh auth git-credential` lit GH_TOKEN : avec la variable fournie au lancement,
-# git clone/push vers github.com marchent sans aucun login.
+# git passe par `gh auth git-credential` : une fois `gh auth login` fait (ou
+# GH_TOKEN fourni), git clone/push vers github.com marchent sans rien demander.
 RUN ln -sf /app/code-server/bin/code-server /usr/local/bin/code-server \
  && git config --system init.defaultBranch main \
  && git config --system pull.rebase true \
@@ -133,21 +133,16 @@ ENV NPM_CONFIG_PREFIX=/config/.local/npm-global \
     PATH=/config/.local/npm-global/bin:/config/.local/bin:$PATH \
     DEFAULT_WORKSPACE=/config/workspace
 
-# ---------------------------------------------------------------------------
-# Utilisateur abc : vrai shell (pour SSH), compte non verrouillé (clé seulement)
-# ---------------------------------------------------------------------------
-RUN usermod -s /bin/bash -p '*' abc
+# Utilisateur abc : un vrai shell pour le terminal (zsh possible via DEVBOX_SHELL).
+RUN usermod -s /bin/bash abc
 
-# Script lancé à chaque démarrage : GitHub, identité git, clés SSH, dotfiles,
-# VS Code. Puis le service sshd (port 2222, clés uniquement).
+# Script lancé à chaque démarrage : shell, état GitHub / HF, identité git,
+# dotfiles, VS Code.
 COPY --chmod=755 devbox/init-devbox.sh /custom-cont-init.d/10-devbox
-COPY --chmod=755 devbox/sshd-run.sh /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/run
-RUN echo longrun > /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/type \
- && mkdir -p /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/dependencies.d \
- && touch /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/dependencies.d/init-services \
-          /etc/s6-overlay/s6-rc.d/user/contents.d/svc-devbox-sshd
+# Commande à lancer une fois dans le terminal : connexion GitHub + Hugging Face.
+COPY --chmod=755 devbox/devbox-login.sh /usr/local/bin/devbox-login
 
-EXPOSE 8443 2222
+EXPOSE 8443
 
 LABEL org.opencontainers.image.source="https://github.com/mandresyandri/devbox-init" \
-      org.opencontainers.image.description="Machine de dev perso : code-server + SSH, uv/Python, Node, gh, hf, llama.cpp, pi — GitHub branché, dotfiles appliqués au démarrage"
+      org.opencontainers.image.description="Machine de dev perso dans le navigateur : code-server + uv/Python, Node, gh, hf, llama.cpp, pi — connexion GitHub/HF une fois avec devbox-login"
