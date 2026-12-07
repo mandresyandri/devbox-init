@@ -1,0 +1,34 @@
+# devbox pour Coolify : New Resource → Docker Compose Empty → coller ce fichier.
+# Les ${VARIABLES} apparaissent ensuite dans l'onglet « Environment Variables ».
+#
+# Un service = un workspace. Pour un autre projet isolé, duplique la ressource
+# dans Coolify et change REPOS (chaque ressource a son propre volume).
+
+services:
+  devbox:
+    image: ghcr.io/mandresyandri/devbox:latest
+    restart: unless-stopped
+    environment:
+      # Coolify génère un domaine et le relie au port 8443 de code-server.
+      - SERVICE_FQDN_DEVBOX_8443
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Paris
+      # Mot de passe de la page code-server (à remplir dans Coolify).
+      - PASSWORD=${PASSWORD}
+      # Optionnel : active sudo dans le terminal.
+      - SUDO_PASSWORD=${SUDO_PASSWORD:-}
+      # Token GitHub fine-grained : git clone/push et gh marchent sans login.
+      - GH_TOKEN=${GH_TOKEN}
+      # Optionnel : token Hugging Face, lu directement par `hf`.
+      - HF_TOKEN=${HF_TOKEN:-}
+      # Optionnel : sinon déduits du compte GitHub.
+      - GIT_USER_NAME=${GIT_USER_NAME:-}
+      - GIT_USER_EMAIL=${GIT_USER_EMAIL:-}
+      # Repos clonés au démarrage dans /config/workspace (ex: "owner/a owner/b").
+      - REPOS=${REPOS:-}
+    volumes:
+      - devbox-config:/config
+
+volumes:
+  devbox-config:
