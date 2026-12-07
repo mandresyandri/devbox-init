@@ -1,8 +1,8 @@
 # devbox pour Coolify : New Resource → Docker Compose Empty → coller ce fichier.
 # Les ${VARIABLES} apparaissent ensuite dans l'onglet « Environment Variables ».
 #
-# Un service = un workspace. Pour un autre projet isolé, duplique la ressource
-# dans Coolify et change REPOS (chaque ressource a son propre volume).
+# Une seule ressource = ta machine de dev. Tes projets, dotfiles, réglages et
+# clés vivent dans le volume devbox-home : ils survivent aux mises à jour.
 
 services:
   devbox:
@@ -25,10 +25,22 @@ services:
       # Optionnel : sinon déduits du compte GitHub.
       - GIT_USER_NAME=${GIT_USER_NAME:-}
       - GIT_USER_EMAIL=${GIT_USER_EMAIL:-}
-      # Repos clonés au démarrage dans /config/workspace (ex: "owner/a owner/b").
-      - REPOS=${REPOS:-}
+      # Ton repo de dotfiles ("owner/repo" ou URL), appliqué au démarrage.
+      - DOTFILES_REPO=${DOTFILES_REPO:-}
+      - DOTFILES_BRANCH=${DOTFILES_BRANCH:-}
+      # bash ou zsh.
+      - DEVBOX_SHELL=${DEVBOX_SHELL:-bash}
+      # SSH (port 2222) : clés de ton compte GitHub + celles-ci (une par ligne).
+      - DEVBOX_SSH=${DEVBOX_SSH:-true}
+      - SSH_GITHUB_KEYS=${SSH_GITHUB_KEYS:-true}
+      - SSH_AUTHORIZED_KEYS=${SSH_AUTHORIZED_KEYS:-}
+    ports:
+      # SSH pour VS Code desktop. Connexion par clé uniquement.
+      # À joindre via l'IP réelle du serveur (le proxy Cloudflare ne passe pas SSH)
+      # ou via Tailscale ; retire cette ligne si tu n'utilises que le navigateur.
+      - "2222:2222"
     volumes:
-      - devbox-config:/config
+      - devbox-home:/config
 
 volumes:
-  devbox-config:
+  devbox-home:
