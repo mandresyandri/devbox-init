@@ -21,7 +21,7 @@ ARG INSTALL_PI=true
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # ---------------------------------------------------------------------------
-# Paquets système (on a apt ici, contrairement au conteneur de start.sh)
+# Paquets système
 # ---------------------------------------------------------------------------
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -41,7 +41,7 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
  && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
-# Node.js — tarball officiel, SHA256 vérifié (même logique que start.sh)
+# Node.js — tarball officiel, SHA256 vérifié
 # ---------------------------------------------------------------------------
 RUN case "$TARGETARCH" in amd64) A=x64 ;; arm64) A=arm64 ;; *) echo "arch $TARGETARCH non gérée" >&2; exit 1 ;; esac \
  && case "$NODE_CHANNEL" in \
