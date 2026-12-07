@@ -1,5 +1,8 @@
-# devbox pour Coolify : New Resource → Docker Compose Empty → coller ce fichier.
-# Les ${VARIABLES} apparaissent ensuite dans l'onglet « Environment Variables ».
+# devbox pour Coolify : New Resource → Docker Compose → coller ce fichier → Deploy.
+#
+# Rien à remplir : comme le modèle « Code Server » de Coolify, le mot de passe
+# de la page et celui de sudo sont générés au premier déploiement. Coolify les
+# affiche dans « Service configuration » (copiables, modifiables).
 #
 # Une seule ressource = ta machine de dev, utilisée dans le navigateur. Tes
 # projets, connexions et réglages vivent dans le volume devbox-home : ils
@@ -11,28 +14,30 @@ services:
     restart: unless-stopped
     environment:
       # Coolify génère un domaine et le relie au port 8443 de code-server.
-      - SERVICE_FQDN_DEVBOX_8443
+      - SERVICE_URL_DEVBOX_8443
       - PUID=1000
       - PGID=1000
       - TZ=Europe/Paris
-      # Mot de passe de la page code-server (à remplir dans Coolify).
-      - PASSWORD=${PASSWORD}
-      # Optionnel : active sudo dans le terminal.
-      - SUDO_PASSWORD=${SUDO_PASSWORD:-}
-      # Optionnels : plutôt que des tokens, lance « devbox-login » une fois
-      # dans le terminal (connexion gardée dans le home).
+      # Générés par Coolify (64 caractères pour la page, plus court pour sudo).
+      - PASSWORD=$SERVICE_PASSWORD_64_PASSWORDDEVBOX
+      - SUDO_PASSWORD=$SERVICE_PASSWORD_SUDODEVBOX
+      - DEFAULT_WORKSPACE=/config/workspace
+      # Tout le reste est optionnel ; sans rien, la connexion GitHub / Hugging
+      # Face se fait une fois avec « devbox-login » dans le terminal.
+      - DEVBOX_SHELL=${DEVBOX_SHELL:-bash}
       - GH_TOKEN=${GH_TOKEN:-}
       - HF_TOKEN=${HF_TOKEN:-}
-      # Optionnel : sinon déduits du compte GitHub.
       - GIT_USER_NAME=${GIT_USER_NAME:-}
       - GIT_USER_EMAIL=${GIT_USER_EMAIL:-}
-      # Ton repo de dotfiles ("owner/repo" ou URL), appliqué au démarrage.
       - DOTFILES_REPO=${DOTFILES_REPO:-}
       - DOTFILES_BRANCH=${DOTFILES_BRANCH:-}
-      # bash ou zsh.
-      - DEVBOX_SHELL=${DEVBOX_SHELL:-bash}
     volumes:
       - devbox-home:/config
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8443"]
+      interval: 5s
+      timeout: 10s
+      retries: 15
 
 volumes:
   devbox-home:
