@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1.7
 #
-# devbox — un « Codespace » auto-hébergé.
+# devbox — ta machine de dev perso, dans un conteneur.
 #
 # Image code-server (linuxserver) avec, déjà installés :
 #   uv + Python, Node.js (LTS), GitHub CLI, Hugging Face CLI, llama.cpp, pi.
-# Et GitHub déjà branché : il suffit de fournir GH_TOKEN au lancement.
+# Au démarrage : GitHub branché (GH_TOKEN), tes dotfiles appliqués,
+# tes réglages et extensions VS Code installés, accès SSH pour VS Code desktop.
 #
 # Tout est installé HORS de /config (le volume persistant de linuxserver),
-# sinon le volume masquerait les outils. /config ne garde que tes projets,
-# tes réglages et tes extensions.
+# sinon le volume masquerait les outils. /config est ton « home » : projets,
+# dotfiles, réglages, extensions, clés SSH.
 
 FROM lscr.io/linuxserver/code-server:latest
 
@@ -25,9 +26,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ---------------------------------------------------------------------------
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates curl git git-lfs gnupg jq less \
-      libgomp1 openssh-client unzip wget xz-utils zip \
- && rm -rf /var/lib/apt/lists/*
+      build-essential ca-certificates curl git git-lfs gnupg htop jq less \
+      libgomp1 nano openssh-client openssh-server rsync tmux unzip vim wget \
+      xz-utils zip zsh \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -f /etc/ssh/ssh_host_*
 
 # ---------------------------------------------------------------------------
 # GitHub CLI — dépôt apt officiel (paquets signés)
@@ -61,17 +64,18 @@ RUN case "$TARGETARCH" in amd64) A=x64 ;; arm64) A=arm64 ;; *) echo "arch $TARGE
 # ---------------------------------------------------------------------------
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
-# Pythons gérés par uv : dans /opt (hors volume), modifiables par l'utilisateur.
-ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python \
-    UV_TOOL_DIR=/opt/uv/tools \
-    UV_TOOL_BIN_DIR=/usr/local/bin \
-    HF_XET_HIGH_PERFORMANCE=1
+ENV HF_XET_HIGH_PERFORMANCE=1
 
-RUN UV_PYTHON_BIN_DIR=/usr/local/bin uv python install \
+# Python et hf de l'image vivent dans /opt (hors volume). Les variables ne valent
+# que pour ce build : ensuite, ce que tu installes toi-même avec uv (autres
+# Pythons, `uv tool install`) va dans ton home, donc persiste et sans root.
+RUN export UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_PYTHON_BIN_DIR=/usr/local/bin \
+           UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+ && uv python install \
  && P="$(uv python find)" \
  && ln -sf "$P" /usr/local/bin/python3 && ln -sf "$P" /usr/local/bin/python \
  && uv tool install "huggingface_hub[cli]" \
- && chmod -R a+rwX /opt/uv \
+ && chmod -R a+rX /opt/uv \
  && python --version && hf version
 
 # ---------------------------------------------------------------------------
@@ -118,8 +122,6 @@ RUN ln -sf /app/code-server/bin/code-server /usr/local/bin/code-server \
  && git config --system push.autoSetupRemote true \
  && git config --system diff.colorMoved zebra \
  && git config --system core.editor "code-server --wait" \
- && git config --system --add safe.directory /config/workspace \
- && git config --system --add safe.directory '/config/workspace/*' \
  && git config --system credential.https://github.com.helper "" \
  && git config --system --add credential.https://github.com.helper "!/usr/bin/gh auth git-credential" \
  && git config --system credential.https://gist.github.com.helper "" \
@@ -131,8 +133,21 @@ ENV NPM_CONFIG_PREFIX=/config/.local/npm-global \
     PATH=/config/.local/npm-global/bin:/config/.local/bin:$PATH \
     DEFAULT_WORKSPACE=/config/workspace
 
-# Script lancé à chaque démarrage (identité git, clonage des repos).
+# ---------------------------------------------------------------------------
+# Utilisateur abc : vrai shell (pour SSH), compte non verrouillé (clé seulement)
+# ---------------------------------------------------------------------------
+RUN usermod -s /bin/bash -p '*' abc
+
+# Script lancé à chaque démarrage : GitHub, identité git, clés SSH, dotfiles,
+# VS Code. Puis le service sshd (port 2222, clés uniquement).
 COPY --chmod=755 devbox/init-devbox.sh /custom-cont-init.d/10-devbox
+COPY --chmod=755 devbox/sshd-run.sh /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/run
+RUN echo longrun > /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/type \
+ && mkdir -p /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/dependencies.d \
+ && touch /etc/s6-overlay/s6-rc.d/svc-devbox-sshd/dependencies.d/init-services \
+          /etc/s6-overlay/s6-rc.d/user/contents.d/svc-devbox-sshd
+
+EXPOSE 8443 2222
 
 LABEL org.opencontainers.image.source="https://github.com/mandresyandri/devbox-init" \
-      org.opencontainers.image.description="Codespace auto-hébergé : code-server + uv/Python, Node, gh, hf, llama.cpp, pi — GitHub déjà branché via GH_TOKEN"
+      org.opencontainers.image.description="Machine de dev perso : code-server + SSH, uv/Python, Node, gh, hf, llama.cpp, pi — GitHub branché, dotfiles appliqués au démarrage"
