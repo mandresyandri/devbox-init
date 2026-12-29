@@ -3,7 +3,8 @@
 # devbox — ta machine de dev perso, dans un conteneur.
 #
 # Image code-server (linuxserver) avec, déjà installés :
-#   uv + Python, Node.js (LTS), GitHub CLI, Hugging Face CLI, llama.cpp, pi.
+#   uv + Python, Node.js (LTS), GitHub CLI, Hugging Face CLI, llama.cpp, pi,
+#   client Docker (le moteur, optionnel, est un service à part du compose).
 # On l'utilise dans le navigateur. Connexion GitHub / Hugging Face une seule
 # fois avec `devbox-login` (gardée dans le home). Au démarrage : dotfiles
 # appliqués, réglages et extensions VS Code installés (si DOTFILES_REPO).
@@ -28,7 +29,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl git git-lfs gnupg htop jq less \
-      libgomp1 nano openssh-client rsync tmux unzip vim wget \
+      libgomp1 nano openssh-client rsync socat tmux unzip vim wget \
       xz-utils zip zsh \
  && rm -rf /var/lib/apt/lists/*
 
@@ -77,6 +78,13 @@ RUN export UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_PYTHON_BIN_DIR=/usr/local/bin
  && uv tool install "huggingface_hub[cli]" \
  && chmod -R a+rX /opt/uv \
  && python --version && hf version
+
+# ---------------------------------------------------------------------------
+# Client Docker + buildx + compose — image officielle. Pas de moteur ici.
+# ---------------------------------------------------------------------------
+COPY --from=docker:29-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:29-cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
+RUN docker --version && docker buildx version && docker compose version
 
 # ---------------------------------------------------------------------------
 # llama.cpp — binaires officiels, digest SHA256 de l'API GitHub vérifié
@@ -141,6 +149,8 @@ RUN usermod -s /bin/bash abc
 COPY --chmod=755 devbox/init-devbox.sh /custom-cont-init.d/10-devbox
 # Commande à lancer une fois dans le terminal : connexion GitHub + Hugging Face.
 COPY --chmod=755 devbox/devbox-login.sh /usr/local/bin/devbox-login
+# Ramène un port publié par Docker sur le localhost de la devbox.
+COPY --chmod=755 devbox/devbox-port.sh /usr/local/bin/devbox-port
 
 EXPOSE 8443
 

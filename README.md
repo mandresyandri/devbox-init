@@ -14,7 +14,7 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 
 - **Outils :** uv + Python, Node.js LTS + npm, GitHub CLI, Hugging Face CLI (`hf`),
   llama.cpp (`llama-server`, `llama-cli`…), pi, git-lfs, build-essential, zsh, tmux,
-  vim, nano, htop, rsync.
+  vim, nano, htop, rsync, client Docker (moteur [optionnel](#docker-dans-la-devbox-optionnel)).
 - **git :** passe par `gh` pour s'authentifier (pas de mot de passe à taper), identité
   déduite de ton compte GitHub, réglages pratiques (`pull.rebase`,
   `push.autoSetupRemote`, `init.defaultBranch main`…).
@@ -56,6 +56,9 @@ Dans *Environment Variables*, si tu en as besoin :
 | `GH_TOKEN` / `HF_TOKEN` | tokens, si tu préfères ça à `devbox-login` |
 | `GIT_USER_NAME` / `GIT_USER_EMAIL` | sinon déduits du compte GitHub (email *noreply*) |
 | `DOTFILES_REPO` / `DOTFILES_BRANCH` | repo de dotfiles, voir plus bas |
+| `DEVBOX_DOCKER` | `0` (défaut) ou `1` pour avoir Docker, voir plus bas |
+| `DEVBOX_MEMORY` / `DEVBOX_CPUS` | plafonds de la devbox (`6g` / `4`) |
+| `DEVBOX_DOCKER_MEMORY` / `DEVBOX_DOCKER_CPUS` | plafonds de Docker, en plus de ceux de la devbox (`4g` / `4`) |
 
 ### Tu as déjà une ressource « Code Server » de Coolify ?
 
@@ -66,6 +69,62 @@ ton domaine, tes mots de passe et ton volume.
 Si tu avais lancé l'ancien `start.sh` dans ce volume, retire de `~/.bashrc` et
 `~/.profile` le bloc entre `# >>> start.sh env >>>` et `# <<< start.sh env <<<` :
 sinon les anciennes versions de Node, gh, etc. passent avant celles de l'image.
+
+### Mémoire : une enveloppe commune
+
+Les plafonds ci-dessus sont larges et peuvent dépasser la machine une fois additionnés.
+Ce qui protège le serveur, c'est une enveloppe partagée par toutes les devbox, à créer
+**une fois** sur le serveur dans `/etc/systemd/system/devbox.slice` (exemple pour 12 Go
+et 6 cœurs) :
+
+```ini
+[Unit]
+Description=Enveloppe commune des devbox
+
+[Slice]
+MemoryMax=8500M
+MemorySwapMax=2G
+CPUQuota=500%
+CPUWeight=50
+```
+
+puis `sudo systemctl daemon-reload && sudo systemctl start devbox.slice`. Si toutes les
+devbox réunies dépassent, un ou plusieurs programmes des devbox sont arrêtés, pas le reste
+du serveur. Sans ce fichier, tout marche, mais seuls les plafonds par devbox s'appliquent.
+
+## Docker dans la devbox (optionnel)
+
+Coupé par défaut. Pour l'activer sur une devbox : `DEVBOX_DOCKER=1` dans
+*Environment Variables*, puis redéploie. `docker`, `docker build` et `docker compose`
+marchent alors dans le terminal. Pour le couper : remets `0` et redéploie.
+
+Un port publié (`-p 3000:3000`) répond sur `docker:3000`. Pour l'avoir sur `localhost`,
+et donc dans l'onglet *Ports* de VS Code, laisse tourner dans un terminal :
+
+```bash
+devbox-port 3000
+```
+
+**C'est un moteur à part**, propre à cette devbox : il ne contrôle que ses propres
+conteneurs, pas ceux du serveur ni ceux des autres devbox. Le socket Docker du serveur n'est jamais
+monté : y donner accès reviendrait à donner les droits root sur tout le serveur. Le
+moteur tourne sans root ni mode *privileged*, avec ses propres plafonds. Ses filtres
+d'appels système (seccomp) sont en revanche levés, car Docker imbriqué en a besoin :
+n'active l'option que là où elle sert.
+
+À savoir :
+
+- il faut un serveur **Ubuntu 24.04 ou plus récent** (profil AppArmor `rootlesskit`
+  fourni par le système) ; ailleurs, le service `docker` refuse de démarrer ;
+- les images et volumes Docker sont dans le volume `devbox-docker`, supprimé avec la
+  ressource. Pour faire de la place avant : `docker system prune -a` ;
+- `docker run --privileged` est refusé : les outils qui l'exigent (kind, par exemple) ne
+  marchent pas ici ;
+- monte des dossiers de ton home (`/config/...`), les seuls que le moteur voit ;
+- `docker run --memory` et `--cpus` sont ignorés : ce sont les plafonds ci-dessus qui
+  comptent, pour tous les conteneurs réunis. En cas de dépassement, le
+  programme trop gourmand est arrêté, parfois avec le moteur lui-même : relance alors
+  tes conteneurs.
 
 ## Tes configs : le repo dotfiles (optionnel)
 

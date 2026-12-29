@@ -7,6 +7,9 @@
 # Une seule ressource = ta machine de dev, utilisée dans le navigateur. Tes
 # projets, connexions et réglages vivent dans le volume devbox-home : ils
 # survivent aux mises à jour.
+#
+# Docker est optionnel et coupé par défaut : mets DEVBOX_DOCKER=1 dans les
+# variables Coolify puis redéploie. Voir « Docker dans la devbox » du README.
 
 services:
   devbox:
@@ -31,13 +34,67 @@ services:
       - GIT_USER_EMAIL=${GIT_USER_EMAIL:-}
       - DOTFILES_REPO=${DOTFILES_REPO:-}
       - DOTFILES_BRANCH=${DOTFILES_BRANCH:-}
+      # 1 = démarre le moteur Docker isolé (service docker plus bas), 0 = pas de Docker.
+      - DEVBOX_DOCKER=${DEVBOX_DOCKER:-0}
+      - DOCKER_HOST=unix:///config/.devbox/docker.sock
     volumes:
       - devbox-home:/config
+    # Plafonds de cette devbox, volontairement larges. Ce qui protège le serveur,
+    # c'est l'enveloppe commune à toutes les devbox (devbox.slice, voir README).
+    cgroup_parent: devbox.slice
+    mem_limit: ${DEVBOX_MEMORY:-6g}
+    cpus: ${DEVBOX_CPUS:-4}
+    pids_limit: 4096
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8443"]
       interval: 5s
       timeout: 10s
       retries: 15
 
+  # Moteur Docker propre à cette devbox. Il ne voit ni le Docker du serveur ni
+  # les autres conteneurs : le socket du serveur n'est JAMAIS monté ici.
+  #   - rootless : le moteur tourne sans être root, même dans son conteneur ;
+  #   - pas de mode privileged, deux capacités seulement (requises par rootless) ;
+  #   - aucun port d'API : le socket passe par le home, partagé avec la devbox.
+  docker:
+    image: docker:29-dind-rootless
+    scale: ${DEVBOX_DOCKER:-0}
+    # Pour Coolify : service éteint = normal, pas une panne.
+    exclude_from_hc: true
+    restart: unless-stopped
+    command: ["dockerd", "--host=unix:///config/.devbox/docker.sock"]
+    # La devbox le joint sous le nom « docker » : un port publié (-p 3000:3000)
+    # répond sur docker:3000, ou sur localhost:3000 après « devbox-port 3000 ».
+    depends_on:
+      devbox:
+        condition: service_healthy
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt:
+      # Profil fourni par Ubuntu (24.04 et +), déjà chargé sur le serveur.
+      - apparmor=rootlesskit
+      - seccomp=unconfined
+      - systempaths=unconfined
+    devices:
+      - /dev/net/tun
+    volumes:
+      # Même chemin des deux côtés, pour que « docker run -v .:/app » marche.
+      - devbox-home:/config
+      - devbox-docker:/home/rootless/.local/share/docker
+    # Déclaré par l'image mais inutilisé en rootless : évite un volume orphelin
+    # à chaque déploiement.
+    tmpfs: [/var/lib/docker]
+    # Plafond pour le moteur ET tous les conteneurs lancés dedans.
+    cgroup_parent: devbox.slice
+    mem_limit: ${DEVBOX_DOCKER_MEMORY:-4g}
+    cpus: ${DEVBOX_DOCKER_CPUS:-4}
+    pids_limit: 4096
+    healthcheck:
+      test: ["CMD", "docker", "-H", "unix:///config/.devbox/docker.sock", "version"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
 volumes:
+  devbox-docker:
   devbox-home:

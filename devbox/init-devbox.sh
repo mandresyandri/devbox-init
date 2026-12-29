@@ -6,6 +6,7 @@
 #   2. GitHub (login gh ou GH_TOKEN), Hugging Face et identité git
 #   3. dotfiles (DOTFILES_REPO)
 #   4. VS Code : réglages et extensions venant des dotfiles
+#   5. Docker : état de l'option DEVBOX_DOCKER
 #
 # Idempotent : redémarrer le conteneur ne casse rien de ce qui est en place.
 
@@ -171,6 +172,19 @@ if [[ -d "$VSC" ]]; then
             fi
         done < "$VSC/extensions.txt"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# 5. Docker (optionnel)
+# ---------------------------------------------------------------------------
+# Le moteur est un conteneur à part, qui pose son socket dans $STATE. Il continue
+# de tourner quand la devbox seule redémarre : on ne retire le socket que si
+# l'option est coupée.
+if [[ "${DEVBOX_DOCKER:-0}" == "1" ]]; then
+    say "Docker : activé, prêt quelques secondes après l'ouverture de la page"
+else
+    rm -f "$STATE/docker.sock"
+    say "Docker : désactivé (DEVBOX_DOCKER=1 dans Coolify puis redéployer pour l'activer)"
 fi
 
 exit 0
