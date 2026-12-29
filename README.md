@@ -101,7 +101,10 @@ Lance ton serveur (Vite, FastAPI, `docker compose up`…) et ouvre le port :
 https://<port>-<domaine de la devbox>      ex. https://5173-devbox.exemple.fr
 ```
 
-Rien à lancer ni à régler, même pour un port publié par Docker sur `127.0.0.1`. La page
+**Guides :** [lancer une app](docs/lancer-une-app.md) (Vite, Next.js, FastAPI, Django,
+Docker…) et [dépannage](docs/depannage.md).
+
+Aucun tunnel à lancer, même pour un port publié par Docker sur `127.0.0.1`. La page
 demande le mot de passe de la devbox, une seule fois pour tous les ports. Dans le
 terminal, tous ces ports répondent aussi sur `localhost`.
 
@@ -115,8 +118,7 @@ terminal, tous ces ports répondent aussi sur `localhost`.
   de site auquel tu ne fais pas confiance. Tes apps de dev, elles, ne le reçoivent pas ;
 - un webhook ou une app mobile ne passe pas la page de mot de passe ;
 - un port publié sur `127.0.0.1` par Docker n'est relayé que jusqu'à 25535 ;
-- Vite lancé **dans** un conteneur refuse les noms d'hôte inconnus : ajoute le domaine à
-  `server.allowedHosts`. Lancé dans le terminal, il marche sans réglage.
+- Django, Next.js et Vite dans un conteneur demandent un petit réglage, voir le guide.
 
 ## Docker dans la devbox (optionnel)
 
