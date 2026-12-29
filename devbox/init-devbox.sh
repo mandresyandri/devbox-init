@@ -7,6 +7,7 @@
 #   3. dotfiles (DOTFILES_REPO)
 #   4. VS Code : réglages et extensions venant des dotfiles
 #   5. Docker : état de l'option DEVBOX_DOCKER
+#   6. Ports de dev : une adresse par port
 #
 # Idempotent : redémarrer le conteneur ne casse rien de ce qui est en place.
 
@@ -185,6 +186,22 @@ if [[ "${DEVBOX_DOCKER:-0}" == "1" ]]; then
 else
     rm -f "$STATE/docker.sock"
     say "Docker : désactivé (DEVBOX_DOCKER=1 dans Coolify puis redéployer pour l'activer)"
+fi
+
+# ---------------------------------------------------------------------------
+# 6. Ports de dev : https://<port>-<domaine de la devbox>
+# ---------------------------------------------------------------------------
+# Le domaine vient de Coolify. code-server sert chaque port derrière son mot de passe.
+FQDN="${SERVICE_FQDN_DEVBOX:-}"; FQDN="${FQDN%%,*}"
+if [[ -n "$FQDN" && -z "${PROXY_DOMAIN:-}" ]]; then
+    contenv() { printf '%s' "$2" > "/run/s6/container_environment/$1"; }
+    contenv PROXY_DOMAIN "{{port}}-$FQDN"
+    contenv VSCODE_PROXY_URI "https://{{port}}-$FQDN"
+    # Une session par devbox : sinon, se connecter à l'une déconnecte des autres.
+    contenv CODE_SERVER_COOKIE_SUFFIX "${FQDN//[^a-zA-Z0-9]/-}"
+    # Vite refuse les noms d'hôte inconnus : on lui déclare le domaine.
+    contenv __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS ".${FQDN#*.}"
+    say "ports de dev : https://<port>-$FQDN"
 fi
 
 exit 0

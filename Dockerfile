@@ -149,8 +149,8 @@ RUN usermod -s /bin/bash abc
 COPY --chmod=755 devbox/init-devbox.sh /custom-cont-init.d/10-devbox
 # Commande à lancer une fois dans le terminal : connexion GitHub + Hugging Face.
 COPY --chmod=755 devbox/devbox-login.sh /usr/local/bin/devbox-login
-# Ramène un port publié par Docker sur le localhost de la devbox.
-COPY --chmod=755 devbox/devbox-port.sh /usr/local/bin/devbox-port
+# Service de fond : ports de dev (Docker compris) accessibles sans rien lancer.
+COPY --chmod=755 devbox/devbox-ports.sh /custom-services.d/devbox-ports
 
 EXPOSE 8443
 

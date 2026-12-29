@@ -8,6 +8,10 @@
 # projets, connexions et réglages vivent dans le volume devbox-home : ils
 # survivent aux mises à jour.
 #
+# Une seule case à régler, avant le premier Deploy : dans « Edit Compose File »,
+# décoche « Escape special characters in labels ». Elle permet aux ports de dev
+# d'avoir leur adresse (voir « Ports de dev » du README).
+#
 # Docker est optionnel et coupé par défaut : mets DEVBOX_DOCKER=1 dans les
 # variables Coolify puis redéploie. Voir « Docker dans la devbox » du README.
 
@@ -39,6 +43,14 @@ services:
       - DOCKER_HOST=unix:///config/.devbox/docker.sock
     volumes:
       - devbox-home:/config
+    # Ports de dev : https://<port>-<domaine de la devbox>, derrière le mot de passe
+    # de la page. Les variables sont remplies par Coolify.
+    labels:
+      - 'traefik.http.routers.ports-${COOLIFY_RESOURCE_UUID}.rule=HostRegexp(`^[0-9]+-${SERVICE_FQDN_DEVBOX}$$`)'
+      - 'traefik.http.routers.ports-${COOLIFY_RESOURCE_UUID}.entrypoints=https'
+      - 'traefik.http.routers.ports-${COOLIFY_RESOURCE_UUID}.tls=true'
+      - 'traefik.http.routers.ports-${COOLIFY_RESOURCE_UUID}.service=ports-${COOLIFY_RESOURCE_UUID}'
+      - 'traefik.http.services.ports-${COOLIFY_RESOURCE_UUID}.loadbalancer.server.port=8443'
     # Plafonds de cette devbox, volontairement larges. Ce qui protège le serveur,
     # c'est l'enveloppe commune à toutes les devbox (devbox.slice, voir README).
     cgroup_parent: devbox.slice
@@ -62,9 +74,23 @@ services:
     # Pour Coolify : service éteint = normal, pas une panne.
     exclude_from_hc: true
     restart: unless-stopped
-    command: ["dockerd", "--host=unix:///config/.devbox/docker.sock"]
-    # La devbox le joint sous le nom « docker » : un port publié (-p 3000:3000)
-    # répond sur docker:3000, ou sur localhost:3000 après « devbox-port 3000 ».
+    # Un port publié sur 127.0.0.1 n'est joignable que depuis ce conteneur : on le
+    # relaie sur port + 40000. Le service devbox-ports de la devbox fait le reste,
+    # et chaque port publié répond sur le localhost de la devbox.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while sleep 1; do
+          sed -nE 's/^ *[0-9]+: 0100007F:([0-9A-F]{4}) 00000000:0000 0A .*/\1/p' /proc/net/tcp | while read -r h; do
+            p=$$((0x$$h + 40000))
+            [ "$$p" -le 65535 ] || continue
+            if ! grep -q ":$$(printf %04X "$$p") 00000000:0000 0A" /proc/net/tcp; then
+              nc -lk -s 0.0.0.0 -p "$$p" -e nc 127.0.0.1 "$$((0x$$h))" &
+            fi
+          done
+        done &
+        exec dockerd-entrypoint.sh dockerd --host=unix:///config/.devbox/docker.sock
     depends_on:
       devbox:
         condition: service_healthy

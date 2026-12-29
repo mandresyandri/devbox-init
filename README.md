@@ -22,8 +22,9 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 
 ## Lancer ta machine dans Coolify
 
-1. *New Resource → Docker Compose*, colle [`docker-compose.yml`](docker-compose.yml),
-   puis *Deploy*. **Rien à remplir.**
+1. *New Resource → Docker Compose*, colle [`docker-compose.yml`](docker-compose.yml).
+   Dans *Edit Compose File*, décoche **Escape special characters in labels** (pour les
+   [ports de dev](#ports-de-dev)), puis *Deploy*. Rien d'autre à remplir.
 2. Comme avec le modèle « Code Server » de Coolify, le **mot de passe** de la page et
    celui de **sudo** sont générés au premier déploiement. Tu les trouves dans
    *Service configuration* (bouton copier, œil pour afficher). Pour en changer,
@@ -92,18 +93,39 @@ puis `sudo systemctl daemon-reload && sudo systemctl start devbox.slice`. Si tou
 devbox réunies dépassent, un ou plusieurs programmes des devbox sont arrêtés, pas le reste
 du serveur. Sans ce fichier, tout marche, mais seuls les plafonds par devbox s'appliquent.
 
+## Ports de dev
+
+Lance ton serveur (Vite, FastAPI, `docker compose up`…) et ouvre le port :
+
+```
+https://<port>-<domaine de la devbox>      ex. https://5173-devbox.exemple.fr
+```
+
+Rien à lancer ni à régler, même pour un port publié par Docker sur `127.0.0.1`. La page
+demande le mot de passe de la devbox, une seule fois pour tous les ports. Dans le
+terminal, tous ces ports répondent aussi sur `localhost`.
+
+À savoir :
+
+- il faut un DNS générique (`*.exemple.fr`) vers le serveur et un domaine de devbox à un
+  seul niveau (`devbox.exemple.fr`), que couvre le certificat gratuit de Cloudflare. Le
+  mode SSL doit être *Full*, pas *Full (strict)* : le serveur n'a pas de certificat
+  propre à chaque port ;
+- la session de la devbox est un cookie valable sur tout `exemple.fr` : n'y héberge pas
+  de site auquel tu ne fais pas confiance. Tes apps de dev, elles, ne le reçoivent pas ;
+- un webhook ou une app mobile ne passe pas la page de mot de passe ;
+- un port publié sur `127.0.0.1` par Docker n'est relayé que jusqu'à 25535 ;
+- Vite lancé **dans** un conteneur refuse les noms d'hôte inconnus : ajoute le domaine à
+  `server.allowedHosts`. Lancé dans le terminal, il marche sans réglage.
+
 ## Docker dans la devbox (optionnel)
 
 Coupé par défaut. Pour l'activer sur une devbox : `DEVBOX_DOCKER=1` dans
 *Environment Variables*, puis redéploie. `docker`, `docker build` et `docker compose`
 marchent alors dans le terminal. Pour le couper : remets `0` et redéploie.
 
-Un port publié (`-p 3000:3000`) répond sur `docker:3000`. Pour l'avoir sur `localhost`,
-et donc dans l'onglet *Ports* de VS Code, laisse tourner dans un terminal :
-
-```bash
-devbox-port 3000
-```
+Un port publié (`-p 3000:3000`) répond sur `localhost:3000` dans la devbox, et à son
+[adresse](#ports-de-dev) dans ton navigateur.
 
 **C'est un moteur à part**, propre à cette devbox : il ne contrôle que ses propres
 conteneurs, pas ceux du serveur ni ceux des autres devbox. Le socket Docker du serveur n'est jamais
