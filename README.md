@@ -13,8 +13,8 @@ Image `ghcr.io/mandresyandri/devbox`, construite par GitHub Actions
 et chaque lundi (pour suivre les nouvelles versions des outils).
 
 - **Outils :** uv + Python, Node.js LTS + npm, GitHub CLI, Hugging Face CLI (`hf`),
-  llama.cpp (`llama-server`, `llama-cli`…), pi, git-lfs, build-essential, zsh, tmux,
-  vim, nano, htop, rsync, client Docker (moteur [optionnel](#docker-dans-la-devbox-optionnel)).
+  llama.cpp (`llama-server`, `llama-cli`…), pi, AWS CLI v2 (`aws`), Clever Tools
+  (`clever`), git-lfs, build-essential, zsh, tmux, vim, nano, htop, rsync, client Docker (moteur [optionnel](#docker-dans-la-devbox-optionnel)).
 - **git :** passe par `gh` pour s'authentifier (pas de mot de passe à taper), identité
   déduite de ton compte GitHub, réglages pratiques (`pull.rebase`,
   `push.autoSetupRemote`, `init.defaultBranch main`…).
@@ -46,6 +46,19 @@ et chaque lundi (pour suivre les nouvelles versions des outils).
 
 Les messages de démarrage apparaissent dans les logs du conteneur, préfixés par
 `[devbox]` : ils disent notamment si GitHub et Hugging Face sont connectés.
+
+### AWS et Clever Cloud (si tu t'en sers)
+
+À lancer une fois aussi, la connexion est gardée dans ton home :
+
+| Service | Commande | Ce qui se passe |
+|---|---|---|
+| Clever Cloud | `clever login` | une adresse s'affiche, ouvre-la dans ton navigateur et valide |
+| AWS | `aws login --remote` | une adresse s'affiche, puis tu colles le code obtenu |
+
+Pour AWS, `--remote` est nécessaire : sans lui, la connexion attend un navigateur ouvert
+dans la devbox elle-même. Avec un portail SSO d'entreprise, utilise plutôt
+`aws configure sso --use-device-code`.
 
 ### Variables optionnelles
 
@@ -181,8 +194,8 @@ Microsoft (Pylance, Copilot…) n'y sont pas.
 
 ## Ce qui est persistant
 
-Tout `/config`, ton home : projets (`~/workspace`), connexions GitHub et Hugging Face,
-`~/.gitconfig`, dotfiles, extensions et réglages code-server, et ce que tu
+Tout `/config`, ton home : projets (`~/workspace`), connexions GitHub, Hugging Face,
+AWS et Clever Cloud, `~/.gitconfig`, dotfiles, extensions et réglages code-server, et ce que tu
 installes toi-même (`npm i -g`, `uv tool install`, `uv python install`). Les outils de
 l'image, eux, sont remplacés à chaque mise à jour.
 
@@ -206,5 +219,5 @@ docker build -t devbox .
 ```
 
 Options de build : `NODE_CHANNEL` (`lts`, `latest`, `22.11.0`), `LLAMA_CHANNEL`
-(`latest` ou `b13054`), `INSTALL_LLAMA=false`, `INSTALL_PI=false`
-(via `--build-arg`).
+(`latest` ou `b13054`), `INSTALL_LLAMA=false`, `INSTALL_PI=false`,
+`INSTALL_AWS=false`, `INSTALL_CLEVER=false` (via `--build-arg`).

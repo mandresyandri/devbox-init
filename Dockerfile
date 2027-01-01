@@ -4,7 +4,8 @@
 #
 # Image code-server (linuxserver) avec, déjà installés :
 #   uv + Python, Node.js (LTS), GitHub CLI, Hugging Face CLI, llama.cpp, pi,
-#   client Docker (le moteur, optionnel, est un service à part du compose).
+#   AWS CLI, Clever Tools, client Docker (le moteur, optionnel, est un service
+#   à part du compose).
 # On l'utilise dans le navigateur. Connexion GitHub / Hugging Face une seule
 # fois avec `devbox-login` (gardée dans le home). Au démarrage : dotfiles
 # appliqués, réglages et extensions VS Code installés (si DOTFILES_REPO).
@@ -20,6 +21,8 @@ ARG NODE_CHANNEL=lts
 ARG LLAMA_CHANNEL=latest
 ARG INSTALL_LLAMA=true
 ARG INSTALL_PI=true
+ARG INSTALL_AWS=true
+ARG INSTALL_CLEVER=true
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -28,7 +31,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ---------------------------------------------------------------------------
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      build-essential ca-certificates curl git git-lfs gnupg htop jq less \
+      build-essential ca-certificates curl git git-lfs gnupg groff-base htop jq less \
       libgomp1 nano openssh-client rsync socat tmux unzip vim wget \
       xz-utils zip zsh \
  && rm -rf /var/lib/apt/lists/*
@@ -119,6 +122,25 @@ RUN if [ "$INSTALL_PI" = "true" ]; then \
  && npm cache clean --force
 
 # ---------------------------------------------------------------------------
+# AWS CLI v2 — dépôt officiel, installé par uv dans /opt comme hf
+# ---------------------------------------------------------------------------
+RUN if [ "$INSTALL_AWS" = "true" ]; then \
+      export UV_PYTHON_INSTALL_DIR=/opt/uv/python UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin \
+      && uv tool install --no-cache "git+https://github.com/aws/aws-cli.git@v2" \
+      && rm -f /usr/local/bin/aws.cmd \
+      && chmod -R a+rX /opt/uv \
+      && aws --version; \
+    fi
+
+# ---------------------------------------------------------------------------
+# Clever Tools, le CLI de Clever Cloud (npm global, comme pi)
+# ---------------------------------------------------------------------------
+RUN if [ "$INSTALL_CLEVER" = "true" ]; then \
+      npm install --global --ignore-scripts clever-tools && clever --version \
+      && npm cache clean --force; \
+    fi
+
+# ---------------------------------------------------------------------------
 # git : réglages système + GitHub branché via gh
 # ---------------------------------------------------------------------------
 # git passe par `gh auth git-credential` : une fois `gh auth login` fait (ou
@@ -155,4 +177,4 @@ COPY --chmod=755 devbox/devbox-ports.sh /custom-services.d/devbox-ports
 EXPOSE 8443
 
 LABEL org.opencontainers.image.source="https://github.com/mandresyandri/devbox-init" \
-      org.opencontainers.image.description="Machine de dev perso dans le navigateur : code-server + uv/Python, Node, gh, hf, llama.cpp, pi — connexion GitHub/HF une fois avec devbox-login"
+      org.opencontainers.image.description="Machine de dev perso dans le navigateur : code-server + uv/Python, Node, gh, hf, llama.cpp, pi, aws, clever — connexion GitHub/HF une fois avec devbox-login"
